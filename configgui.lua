@@ -1,0 +1,334 @@
+--[[
+* vanaclock - Copyright (c) 2026
+* Tabbed ImGui configuration window (/vc or /vanaclock), modeled after tCrossBar's /tc UI.
+--]]
+
+local imgui    = require('imgui');
+local vanatime = require('vanatime');
+
+local headerColor = { 1.0, 0.75, 0.55, 1.0 };
+local mutedColor  = { 0.70, 0.70, 0.70, 1.0 };
+local layouts     = { 'vertical', 'horizontal' };
+
+local configgui = {
+    is_open       = { false },
+    new_name      = { '' },
+    new_offset    = { 0.0 },
+    format_buf    = nil,
+    sep_buf       = nil,
+};
+
+local function Help(text)
+    if (imgui.ShowHelp ~= nil) then
+        imgui.ShowHelp(text, true);
+    end
+end
+
+local function CheckBox(cfg, saveFn, label, key, helpText)
+    local buf = { cfg[key] == true };
+    if (imgui.Checkbox(string.format('%s##vc_%s', label, key), buf)) then
+        cfg[key] = buf[1];
+        saveFn();
+    end
+    if (helpText ~= nil) then
+        Help(helpText);
+    end
+end
+
+function configgui.Toggle()
+    configgui.is_open[1] = not configgui.is_open[1];
+    configgui.format_buf = nil;
+    configgui.sep_buf = nil;
+end
+
+function configgui.Open()
+    configgui.is_open[1] = true;
+    configgui.format_buf = nil;
+    configgui.sep_buf = nil;
+end
+
+function configgui.Close()
+    configgui.is_open[1] = false;
+end
+
+function configgui.Render(cfg, callbacks)
+    if (not configgui.is_open[1]) then
+        return;
+    end
+
+    if (configgui.format_buf == nil) then
+        configgui.format_buf = { cfg.earth_format or '%I:%M:%S %p' };
+    end
+    if (configgui.sep_buf == nil) then
+        configgui.sep_buf = { cfg.separator or ' | ' };
+    end
+
+    local title = string.format('VanaClock v%s Configuration###vanaclock_config', addon and addon.version or '1.0');
+    imgui.SetNextWindowSizeConstraints({ 360, -1 }, { 560, 680 });
+    if (imgui.Begin(title, configgui.is_open, ImGuiWindowFlags_AlwaysAutoResize)) then
+        if (imgui.BeginTabBar('##vc_tabs', ImGuiTabBarFlags_NoCloseWithMiddleMouseButton)) then
+
+            --------------------------------------------------------------------
+            -- Tab 1: Display
+            --------------------------------------------------------------------
+            if (imgui.BeginTabItem('Display##vc_tab_display')) then
+                imgui.TextColored(headerColor, 'Layout');
+                imgui.SetNextItemWidth(160);
+                if (imgui.BeginCombo('Orientation##vc_layout', cfg.layout, ImGuiComboFlags_None)) then
+                    for _, mode in ipairs(layouts) do
+                        if (imgui.Selectable(mode, cfg.layout == mode)) then
+                            cfg.layout = mode;
+                            callbacks.save();
+                        end
+                    end
+                    imgui.EndCombo();
+                end
+                Help('Stack lines vertically or display as a compact single horizontal bar.');
+
+                if (cfg.layout == 'horizontal') then
+                    imgui.SetNextItemWidth(120);
+                    if (imgui.InputText('Separator##vc_sep', configgui.sep_buf, 32)) then
+                        cfg.separator = configgui.sep_buf[1];
+                        callbacks.save();
+                    end
+                    Help('Text placed between items in horizontal layout.');
+                end
+
+                CheckBox(cfg, callbacks.save, 'Compact Labels', 'compact_labels', 'Uses short labels like VT, Day, Loc instead of full labels.');
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Vana\'diel Time & Moon');
+                imgui.BeginGroup();
+                CheckBox(cfg, callbacks.save, 'Vana\'diel Time', 'show_vana_time', 'Shows current Vana\'diel clock.');
+                CheckBox(cfg, callbacks.save, '24-Hour Vana\'diel', 'vana_24h', 'Formats Vana\'diel time as 00:00-23:59 instead of 12h AM/PM.');
+                CheckBox(cfg, callbacks.save, 'Vana\'diel Date', 'show_vana_date', 'Shows YYYY/MM/DD Vana\'diel date.');
+                CheckBox(cfg, callbacks.save, 'Combine Date & Time', 'combine_date_time', 'Shows date and time on the same line when both are enabled.');
+                CheckBox(cfg, callbacks.save, 'Elemental Day', 'show_vana_day', 'Shows current Vana\'diel weekday (Firesday..Darksday).');
+                imgui.EndGroup();
+                imgui.SameLine(0, 20);
+                imgui.BeginGroup();
+                CheckBox(cfg, callbacks.save, 'Color Elemental Day', 'color_elemental_day', 'Color-codes the Vana\'diel day by its element.');
+                CheckBox(cfg, callbacks.save, 'Moon Phase Name', 'show_moon_phase', 'Shows the moon phase name (e.g. Waxing Crescent).');
+                CheckBox(cfg, callbacks.save, 'Moon Percentage', 'show_moon_percent', 'Shows the moon percentage (0%-100%).');
+                CheckBox(cfg, callbacks.save, 'Highlight Full/New', 'highlight_moon_extremes', 'Highlights Full Moon and New Moon in distinct colors.');
+                imgui.EndGroup();
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Countdowns (Earth Time)');
+                CheckBox(cfg, callbacks.save, 'Next Vana\'diel Day', 'show_next_day', 'Shows Earth time remaining until the next elemental day.');
+                CheckBox(cfg, callbacks.save, 'Next Full Moon', 'show_next_full_moon', 'Shows Earth time until Full Moon (or time remaining while active).');
+                CheckBox(cfg, callbacks.save, 'Next New Moon', 'show_next_new_moon', 'Shows Earth time until New Moon (or time remaining while active).');
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Earth Clocks');
+                CheckBox(cfg, callbacks.save, 'Local Earth Time', 'show_local_time', 'Shows your system\'s local time.');
+                CheckBox(cfg, callbacks.save, 'Custom Timezone Clocks', 'show_custom_clocks', 'Shows custom timezone clocks configured in the Clocks tab.');
+
+                imgui.EndTabItem();
+            end
+
+            --------------------------------------------------------------------
+            -- Tab 2: Appearance
+            --------------------------------------------------------------------
+            if (imgui.BeginTabItem('Appearance##vc_tab_appearance')) then
+                imgui.TextColored(headerColor, 'Size & Style');
+
+                local scaleBuf = { cfg.font_scale };
+                imgui.SetNextItemWidth(180);
+                if (imgui.SliderFloat('Font Scale##vc_scale', scaleBuf, 0.70, 2.50, '%.2f', ImGuiSliderFlags_AlwaysClamp)) then
+                    cfg.font_scale = scaleBuf[1];
+                    callbacks.save();
+                end
+
+                local alphaBuf = { cfg.bg_alpha };
+                imgui.SetNextItemWidth(180);
+                if (imgui.SliderFloat('Background Opacity##vc_alpha', alphaBuf, 0.00, 1.00, '%.2f', ImGuiSliderFlags_AlwaysClamp)) then
+                    cfg.bg_alpha = alphaBuf[1];
+                    callbacks.save();
+                end
+
+                local padX = { cfg.padding_x };
+                imgui.SetNextItemWidth(180);
+                if (imgui.SliderFloat('Padding X##vc_padx', padX, 0.0, 24.0, '%.0f', ImGuiSliderFlags_AlwaysClamp)) then
+                    cfg.padding_x = math.floor(padX[1] + 0.5);
+                    callbacks.save();
+                end
+
+                local padY = { cfg.padding_y };
+                imgui.SetNextItemWidth(180);
+                if (imgui.SliderFloat('Padding Y##vc_pady', padY, 0.0, 24.0, '%.0f', ImGuiSliderFlags_AlwaysClamp)) then
+                    cfg.padding_y = math.floor(padY[1] + 0.5);
+                    callbacks.save();
+                end
+
+                local roundBuf = { cfg.rounding };
+                imgui.SetNextItemWidth(180);
+                if (imgui.SliderFloat('Corner Rounding##vc_round', roundBuf, 0.0, 16.0, '%.0f', ImGuiSliderFlags_AlwaysClamp)) then
+                    cfg.rounding = math.floor(roundBuf[1] + 0.5);
+                    callbacks.save();
+                end
+
+                CheckBox(cfg, callbacks.save, 'Show Window Border', 'show_border');
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Colors');
+                local colFlags = ImGuiColorEditFlags_NoInputs;
+                if (imgui.ColorEdit4('Value Text##vc_col_text', cfg.colors.text, colFlags)) then
+                    callbacks.save();
+                end
+                imgui.SameLine(0, 20);
+                if (imgui.ColorEdit4('Labels##vc_col_label', cfg.colors.label, colFlags)) then
+                    callbacks.save();
+                end
+                if (imgui.ColorEdit4('Background##vc_col_bg', cfg.colors.background, colFlags)) then
+                    callbacks.save();
+                end
+                imgui.SameLine(0, 20);
+                if (imgui.ColorEdit4('Border##vc_col_border', cfg.colors.border, colFlags)) then
+                    callbacks.save();
+                end
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Position');
+                imgui.TextColored(mutedColor, 'Tip: Unlock and left-click drag the clock directly on screen.');
+
+                local posX = { cfg.position.x };
+                imgui.SetNextItemWidth(120);
+                if (imgui.InputInt('X##vc_pos_x', posX, 5, 25)) then
+                    cfg.position.x = posX[1];
+                    callbacks.apply_pos();
+                    callbacks.save();
+                end
+                imgui.SameLine(0, 15);
+                local posY = { cfg.position.y };
+                imgui.SetNextItemWidth(120);
+                if (imgui.InputInt('Y##vc_pos_y', posY, 5, 25)) then
+                    cfg.position.y = posY[1];
+                    callbacks.apply_pos();
+                    callbacks.save();
+                end
+
+                if (imgui.Button('Reset Position##vc_reset_pos')) then
+                    callbacks.reset_pos();
+                end
+
+                imgui.EndTabItem();
+            end
+
+            --------------------------------------------------------------------
+            -- Tab 3: Clocks
+            --------------------------------------------------------------------
+            if (imgui.BeginTabItem('Clocks##vc_tab_clocks')) then
+                imgui.TextColored(headerColor, 'Earth Time Format');
+                imgui.SetNextItemWidth(200);
+                if (imgui.InputText('Format##vc_earth_fmt', configgui.format_buf, 64)) then
+                    cfg.earth_format = configgui.format_buf[1];
+                    callbacks.save();
+                end
+                Help('Standard strftime format (e.g. %I:%M:%S %p for 12h, %H:%M:%S for 24h).');
+
+                if (imgui.Button('12h##vc_fmt_12')) then
+                    cfg.earth_format = '%I:%M:%S %p';
+                    configgui.format_buf[1] = cfg.earth_format;
+                    callbacks.save();
+                end
+                imgui.SameLine();
+                if (imgui.Button('24h##vc_fmt_24')) then
+                    cfg.earth_format = '%H:%M:%S';
+                    configgui.format_buf[1] = cfg.earth_format;
+                    callbacks.save();
+                end
+                imgui.SameLine();
+                if (imgui.Button('24h Short##vc_fmt_24s')) then
+                    cfg.earth_format = '%H:%M';
+                    configgui.format_buf[1] = cfg.earth_format;
+                    callbacks.save();
+                end
+
+                imgui.TextColored(mutedColor, 'Preview: ' .. vanatime.FormatEarthClock(cfg.earth_format, nil));
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Add / Update Timezone Clock');
+                imgui.SetNextItemWidth(140);
+                imgui.InputText('Name##vc_new_name', configgui.new_name, 32);
+                Help('Short label such as JST, UTC, EST, PST.');
+
+                imgui.SetNextItemWidth(140);
+                imgui.InputFloat('UTC Offset (hrs)##vc_new_off', configgui.new_offset, 0.5, 1.0, '%.1f');
+                Help('Hours relative to UTC (e.g. JST = +9, EST = -5, PST = -8).');
+
+                if (imgui.Button('Add / Update Clock##vc_add_clock')) then
+                    local name = (configgui.new_name[1] or ''):gsub('^%s+', ''):gsub('%s+$', '');
+                    if (#name > 0) then
+                        callbacks.add_clock(name, configgui.new_offset[1]);
+                        configgui.new_name[1] = '';
+                    end
+                end
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Configured Clocks');
+                if (#cfg.clocks == 0) then
+                    imgui.TextColored(mutedColor, 'No custom timezone clocks added.');
+                else
+                    local toRemove = nil;
+                    for idx, entry in ipairs(cfg.clocks) do
+                        local preview = vanatime.FormatEarthClock(cfg.earth_format, tonumber(entry.offset) or 0);
+                        imgui.Text(string.format('%s (UTC%+.1f): %s', entry.name, tonumber(entry.offset) or 0, preview));
+                        imgui.SameLine(0, 12);
+                        if (imgui.Button(string.format('Remove##vc_rem_%d', idx))) then
+                            toRemove = idx;
+                        end
+                    end
+                    if (toRemove ~= nil) then
+                        table.remove(cfg.clocks, toRemove);
+                        callbacks.save();
+                    end
+                end
+
+                imgui.EndTabItem();
+            end
+
+            --------------------------------------------------------------------
+            -- Tab 4: Behavior
+            --------------------------------------------------------------------
+            if (imgui.BeginTabItem('Behavior##vc_tab_behavior')) then
+                imgui.TextColored(headerColor, 'Widget Behavior');
+                CheckBox(cfg, callbacks.save, 'Visible', 'visible', 'Master visibility toggle for the clock widget.');
+                CheckBox(cfg, callbacks.save, 'Lock Position', 'locked', 'Prevents accidentally dragging the clock.');
+                CheckBox(cfg, callbacks.save, 'Click-Through When Locked', 'click_through_when_locked', 'Passes all mouse clicks through the clock while locked (disables right-click menu while locked).');
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Hide UI');
+                CheckBox(cfg, callbacks.save, 'While Zoning', 'hide_while_zoning', 'Hides the clock while zoning or on the title screen.');
+                CheckBox(cfg, callbacks.save, 'During Cutscenes', 'hide_while_cutscene', 'Hides the clock while an in-game cutscene/event is active.');
+                CheckBox(cfg, callbacks.save, 'While Map Open', 'hide_while_map', 'Hides the clock while the map or region menu is open.');
+                CheckBox(cfg, callbacks.save, 'While Chat Expanded', 'hide_while_chat', 'Hides the clock while the chat log is expanded.');
+
+                imgui.Separator();
+                imgui.TextColored(headerColor, 'Settings Management');
+                if (imgui.Button('Save##vc_save')) then
+                    callbacks.save();
+                end
+                imgui.SameLine();
+                if (imgui.Button('Reload##vc_reload')) then
+                    callbacks.reload();
+                    configgui.format_buf = nil;
+                    configgui.sep_buf = nil;
+                end
+                imgui.SameLine();
+                if (imgui.Button('Reset All Defaults##vc_reset_all')) then
+                    callbacks.reset_all();
+                    configgui.format_buf = nil;
+                    configgui.sep_buf = nil;
+                end
+
+                imgui.EndTabItem();
+            end
+
+            imgui.EndTabBar();
+        end
+    end
+    imgui.End();
+end
+
+return configgui;

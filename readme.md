@@ -1,0 +1,26 @@
+# VanaClock
+
+A configurable frameless ImGui Vana'diel and Earth clock HUD addon for Ashita v4 (HorizonXI & Retail).
+
+## Features
+* **Always-on Vana'diel HUD** — Displays Vana'diel time, elemental day, moon phase name + percentage, optional Vana'diel date, and Earth clocks without requiring manual timezone setup first.
+* **Native `ffxi.time` integration** — Reads live game time, date, elemental weekday, and moon data directly from Ashita v4's `ffxi.time` library (with automatic fallback).
+* **Earth Countdowns** — Optional live countdowns to the next elemental day, next Full Moon (or remaining duration while active), and next New Moon.
+* **Effortless Drag-and-Drop** — Normal left-click drag anywhere on the widget when unlocked, automatically saved per character to `config/addons/vanaclock/<Char>_<Id>/settings.lua`. Right-click the widget for quick Lock/Unlock, Layout flip, Reset, and Settings.
+* **Tabbed Configuration UI (`/vc`)** — Configure Display items, Vertical/Horizontal layout, Font Scale, Opacity, Padding, Colors, Custom Timezone Clocks, Lock/Click-through, and Hide-UI rules (Zoning, Cutscenes, Map, Chat).
+* **Update-safe** — Uses its own addon name (`vanaclock`) so launcher updates to stock `clock` never overwrite your setup.
+
+## Installation
+1. Copy the `vanaclock` folder into `<Ashita>/addons/vanaclock`.
+2. Load it in-game with `/addon load vanaclock` (or add `/addon load vanaclock` to the custom section of `scripts/default.txt`).
+3. Type `/vc` (or right-click the widget) to open the settings window.
+
+## Slash Commands
+* `/vc` or `/vanaclock` — Toggle the configuration window.
+* `/vc lock` / `/vc unlock` — Lock or unlock drag positioning.
+* `/vc hide` / `/vc show` — Hide or show the clock widget.
+* `/vc pos <x> <y>` — Set exact screen coordinates.
+* `/vc reset [all]` — Reset position (or reset all settings with `all`).
+* `/vc add <name> <utc_offset>` — Add or update a custom timezone clock (e.g. `/vc add JST 9`).
+* `/vc del <name>` / `/vc clear` — Remove custom timezone clocks.
+* `/vc save` / `/vc reload` — Save or reload settings from disk.
