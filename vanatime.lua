@@ -18,53 +18,45 @@ vanatime.Weekdays = {
     [7] = { Name = 'Darksday',      Short = 'Dark',  Color = { 0.72, 0.68, 0.80, 1.00 } },
 };
 
--- Canonical 84-day Vana'diel lunar cycle (1 = 100% Full Moon peak, 43 = 0% New Moon trough).
-vanatime.MoonPhasePercent = {
-    100, 98, 95, 93, 90, 88, 86, 83, 81, 79, 76, 74, 71, 69,
-     67, 64, 62, 60, 57, 55, 52, 50, 48, 45, 43, 40, 38, 36,
-     33, 31, 29, 26, 24, 21, 19, 17, 14, 12, 10,  7,  5,  2,
-      0,  2,  5,  7, 10, 12, 14, 17, 19, 21, 24, 26, 29, 31,
-     33, 36, 38, 40, 43, 45, 48, 50, 52, 55, 57, 60, 62, 64,
-     67, 69, 71, 74, 76, 79, 81, 83, 86, 88, 90, 93, 95, 98,
+local SECONDS_PER_VANA_DAY = 3456;
+local MOON_CYCLE = 84;
+
+-- Phase starts are inclusive. Full Moon wraps from day 81 through day 3.
+local newMoon = { start = 39, name = 'New Moon' };
+local fullMoon = { start = 81, name = 'Full Moon' };
+local phases = {
+    { start = 4, name = 'Waning Gibbous' },
+    { start = 18, name = 'Last Quarter' },
+    { start = 26, name = 'Waning Crescent' },
+    newMoon,
+    { start = 46, name = 'Waxing Crescent' },
+    { start = 59, name = 'First Quarter' },
+    { start = 67, name = 'Waxing Gibbous' },
+    fullMoon,
 };
 
-vanatime.MoonPhaseName = {
-    -- 1..3: Full Moon
-    'Full Moon', 'Full Moon', 'Full Moon',
-    -- 4..17: Waning Gibbous
-    'Waning Gibbous', 'Waning Gibbous', 'Waning Gibbous', 'Waning Gibbous',
-    'Waning Gibbous', 'Waning Gibbous', 'Waning Gibbous', 'Waning Gibbous',
-    'Waning Gibbous', 'Waning Gibbous', 'Waning Gibbous', 'Waning Gibbous',
-    'Waning Gibbous', 'Waning Gibbous',
-    -- 18..25: Last Quarter
-    'Last Quarter', 'Last Quarter', 'Last Quarter', 'Last Quarter',
-    'Last Quarter', 'Last Quarter', 'Last Quarter', 'Last Quarter',
-    -- 26..38: Waning Crescent
-    'Waning Crescent', 'Waning Crescent', 'Waning Crescent', 'Waning Crescent',
-    'Waning Crescent', 'Waning Crescent', 'Waning Crescent', 'Waning Crescent',
-    'Waning Crescent', 'Waning Crescent', 'Waning Crescent', 'Waning Crescent',
-    'Waning Crescent',
-    -- 39..45: New Moon
-    'New Moon', 'New Moon', 'New Moon', 'New Moon',
-    'New Moon', 'New Moon', 'New Moon',
-    -- 46..58: Waxing Crescent
-    'Waxing Crescent', 'Waxing Crescent', 'Waxing Crescent', 'Waxing Crescent',
-    'Waxing Crescent', 'Waxing Crescent', 'Waxing Crescent', 'Waxing Crescent',
-    'Waxing Crescent', 'Waxing Crescent', 'Waxing Crescent', 'Waxing Crescent',
-    'Waxing Crescent',
-    -- 59..66: First Quarter
-    'First Quarter', 'First Quarter', 'First Quarter', 'First Quarter',
-    'First Quarter', 'First Quarter', 'First Quarter', 'First Quarter',
-    -- 67..80: Waxing Gibbous
-    'Waxing Gibbous', 'Waxing Gibbous', 'Waxing Gibbous', 'Waxing Gibbous',
-    'Waxing Gibbous', 'Waxing Gibbous', 'Waxing Gibbous', 'Waxing Gibbous',
-    'Waxing Gibbous', 'Waxing Gibbous', 'Waxing Gibbous', 'Waxing Gibbous',
-    'Waxing Gibbous', 'Waxing Gibbous',
-    -- 81..84: Full Moon
-    'Full Moon', 'Full Moon', 'Full Moon', 'Full Moon',
-};
+local function MoonCountdown(phase, index, secIntoDay)
+    local elapsed = (index - phase.start) % MOON_CYCLE;
+    if (elapsed < phase.length) then
+        return true, 0, (phase.length - elapsed) * SECONDS_PER_VANA_DAY - secIntoDay;
+    end
+    return false, (MOON_CYCLE - elapsed) * SECONDS_PER_VANA_DAY - secIntoDay, 0;
+end
 
-local SECONDS_PER_VANA_DAY = 3456; -- 24 Vana'diel hours * 144 Earth seconds/hr = 57m 36s
+-- Build the fallback lookups once, using the same boundaries as the timers.
+vanatime.MoonPhaseName = {};
+vanatime.MoonPhasePercent = {};
+for i, phase in ipairs(phases) do
+    local nextPhase = phases[i % #phases + 1];
+    phase.length = (nextPhase.start - phase.start) % MOON_CYCLE;
+    for day = phase.start, phase.start + phase.length - 1 do
+        local index = (day - 1) % MOON_CYCLE + 1;
+        vanatime.MoonPhaseName[index] = phase.name;
+        local distance = math.abs(index - 1 - MOON_CYCLE / 2);
+        vanatime.MoonPhasePercent[index] = math.floor(distance * 200 / MOON_CYCLE + 0.5);
+    end
+end
+
 local VANA_EPOCH_UNIX = 1009810800; -- 2002-01-01 00:00:00 JST (Vana'diel 0886/01/01 00:00 Firesday)
 
 -- Load native Ashita v4 ffxi.time library if available.
@@ -86,11 +78,6 @@ function vanatime.Init()
     end
 
     return 'earth_fallback';
-end
-
-function vanatime.GetUtcDiff()
-    local now = os.time();
-    return os.difftime(now, os.time(os.date('!*t', now)));
 end
 
 function vanatime.FormatDuration(totalSeconds)
@@ -136,37 +123,16 @@ function vanatime.ComputeFromEpochSeconds(rawSeconds, overrideFields)
 
     -- Total days since Vana'diel year 0 (at 886/01/01, totalDays = 318960, (318960+26)%84 + 1 = 39).
     local totalDays = (year * 360) + ((month - 1) * 30) + (day - 1);
-    local moonIndex = ((totalDays + 26) % 84) + 1;
+    local moonIndex = ((totalDays + 26) % MOON_CYCLE) + 1;
     local moonName = vanatime.MoonPhaseName[moonIndex] or 'Unknown';
     local moonPercent = (overrideFields and overrideFields.moonPercent) or vanatime.MoonPhasePercent[moonIndex] or 0;
-    local isWaxing = (moonIndex >= 43 and moonIndex <= 84);
+    local isWaxing = (moonIndex > MOON_CYCLE / 2);
 
     -- Earth seconds remaining in current Vana'diel day.
     local secToNextDay = SECONDS_PER_VANA_DAY - secIntoDay;
 
-    -- Full Moon spans moonIndex 81..84 and 1..3.
-    local fullMoonActive = (moonIndex >= 81) or (moonIndex <= 3);
-    local secToFullMoon = 0;
-    local fullMoonRemaining = 0;
-    if (fullMoonActive) then
-        local daysRemaining = (3 - moonIndex) % 84;
-        fullMoonRemaining = (daysRemaining * SECONDS_PER_VANA_DAY) + secToNextDay;
-    else
-        local daysUntil = (81 - moonIndex - 1);
-        secToFullMoon = (daysUntil * SECONDS_PER_VANA_DAY) + secToNextDay;
-    end
-
-    -- New Moon spans moonIndex 39..45.
-    local newMoonActive = (moonIndex >= 39) and (moonIndex <= 45);
-    local secToNewMoon = 0;
-    local newMoonRemaining = 0;
-    if (newMoonActive) then
-        local daysRemaining = 45 - moonIndex;
-        newMoonRemaining = (daysRemaining * SECONDS_PER_VANA_DAY) + secToNextDay;
-    else
-        local daysUntil = (39 - moonIndex - 1) % 84;
-        secToNewMoon = (daysUntil * SECONDS_PER_VANA_DAY) + secToNextDay;
-    end
+    local fullMoonActive, secToFullMoon, fullMoonRemaining = MoonCountdown(fullMoon, moonIndex, secIntoDay);
+    local newMoonActive, secToNewMoon, newMoonRemaining = MoonCountdown(newMoon, moonIndex, secIntoDay);
 
     local weekdayInfo = vanatime.Weekdays[weekdayIdx] or vanatime.Weekdays[0];
     local nextWeekdayInfo = vanatime.Weekdays[(weekdayIdx + 1) % 8] or vanatime.Weekdays[0];
@@ -199,7 +165,7 @@ function vanatime.ComputeFromEpochSeconds(rawSeconds, overrideFields)
     };
 end
 
-function vanatime.GetSnapshot()
+function vanatime.GetSnapshot(now)
     if (ffxi_time ~= nil) then
         local raw = ffxi_time.get_game_time_raw();
         if (raw ~= nil and raw > 0) then
@@ -228,23 +194,25 @@ function vanatime.GetSnapshot()
     end
 
     -- Pure Earth-clock fallback (e.g., title screen before game time initializes or standalone tests).
-    local rawSince886 = os.time() - VANA_EPOCH_UNIX;
+    local rawSince886 = (now or os.time()) - VANA_EPOCH_UNIX;
     return vanatime.ComputeFromEpochSeconds(rawSince886);
 end
 
-function vanatime.FormatEarthClock(formatStr, utcOffsetHours, utcDiff)
+function vanatime.FormatEarthClock(formatStr, utcOffsetHours, now)
     local fmt = (type(formatStr) == 'string' and formatStr ~= '') and formatStr or '%I:%M:%S %p';
-    local now = os.time();
-    local targetTime = now;
+    local timestamp = now or os.time();
+    local prefix = '';
     if (utcOffsetHours ~= nil) then
-        local diff = utcDiff or vanatime.GetUtcDiff();
-        targetTime = (now - diff) + (utcOffsetHours * 3600);
+        -- Format the shifted timestamp as UTC so host daylight saving never applies.
+        prefix = '!';
+        fmt = fmt:gsub('^!', '');
+        timestamp = timestamp + utcOffsetHours * 3600;
     end
-    local ok, formatted = pcall(os.date, fmt, targetTime);
+    local ok, formatted = pcall(os.date, prefix .. fmt, timestamp);
     if (ok and type(formatted) == 'string') then
         return formatted;
     end
-    return os.date('%H:%M:%S', targetTime);
+    return os.date(prefix .. '%H:%M:%S', timestamp);
 end
 
 return vanatime;

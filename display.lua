@@ -12,7 +12,6 @@ local display = {
     pending_pos_apply = true,
     pos_dirty         = false,
     manual_hide       = false,
-    utc_diff          = vanatime.GetUtcDiff(),
     ptrs              = {
         game_menu        = 0,
         event_system     = 0,
@@ -165,7 +164,7 @@ end
 
 -- Builds the ordered list of display segments from current snapshot + settings.
 -- Each segment is { label = string|nil, value = string, value_color = {r,g,b,a}|nil }.
-function display.BuildSegments(cfg, snap)
+function display.BuildSegments(cfg, snap, now)
     local segments = {};
     local compact = (cfg.compact_labels == true);
 
@@ -253,14 +252,14 @@ function display.BuildSegments(cfg, snap)
     end
 
     if (cfg.show_local_time) then
-        local localStr = vanatime.FormatEarthClock(cfg.earth_format, nil, display.utc_diff);
+        local localStr = vanatime.FormatEarthClock(cfg.earth_format, nil, now);
         add('Local:', 'Loc', localStr, nil);
     end
 
     if (cfg.show_custom_clocks and type(cfg.clocks) == 'table') then
         for _, entry in ipairs(cfg.clocks) do
             if (type(entry) == 'table' and entry.name ~= nil and entry.offset ~= nil) then
-                local cStr = vanatime.FormatEarthClock(cfg.earth_format, tonumber(entry.offset) or 0, display.utc_diff);
+                local cStr = vanatime.FormatEarthClock(cfg.earth_format, tonumber(entry.offset) or 0, now);
                 add(entry.name .. ':', entry.name, cStr, nil);
             end
         end
@@ -280,13 +279,17 @@ function display.FlushPosition(saveFn)
     end
 end
 
-function display.Render(cfg, saveFn, openConfigFn, resetPosFn)
-    if (display.ShouldHide(cfg)) then
-        return;
-    end
+local cachedSecond, cachedSegments;
 
-    local snap = vanatime.GetSnapshot();
-    local segments = display.BuildSegments(cfg, snap);
+function display.Invalidate()
+    cachedSecond = nil;
+end
+
+function display.GetSegments(cfg, now)
+    if (cachedSecond == now) then
+        return cachedSegments;
+    end
+    local segments = display.BuildSegments(cfg, vanatime.GetSnapshot(now), now);
     if (#segments == 0) then
         -- Always render a tiny hint if user disabled every display item so it never mysteriously vanishes.
         table.insert(segments, {
@@ -295,6 +298,17 @@ function display.Render(cfg, saveFn, openConfigFn, resetPosFn)
             value_color = { 0.85, 0.85, 0.85, 1.0 },
         });
     end
+
+    cachedSecond, cachedSegments = now, segments;
+    return segments;
+end
+
+function display.Render(cfg, saveFn, openConfigFn, resetPosFn)
+    if (display.ShouldHide(cfg)) then
+        return;
+    end
+
+    local segments = display.GetSegments(cfg, os.time());
 
     -- Apply saved position when requested (load, reset, char switch, /vc pos).
     if (display.pending_pos_apply) then

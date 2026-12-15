@@ -92,6 +92,7 @@ EnsureSettingsStructure(state.settings);
 local callbacks = {};
 
 function callbacks.save()
+    display.Invalidate();
     settings.save();
 end
 
@@ -108,14 +109,14 @@ function callbacks.reset_pos()
     state.settings.position.x = default_settings.position.x;
     state.settings.position.y = default_settings.position.y;
     display.RequestPositionApply();
-    settings.save();
+    callbacks.save();
 end
 
 function callbacks.reset_all()
     settings.reset();
     EnsureSettingsStructure(state.settings);
     display.RequestPositionApply();
-    settings.save();
+    callbacks.save();
 end
 
 function callbacks.add_clock(name, offset)
@@ -123,12 +124,12 @@ function callbacks.add_clock(name, offset)
     for _, entry in ipairs(state.settings.clocks) do
         if (type(entry) == 'table' and type(entry.name) == 'string' and entry.name:lower() == lower) then
             entry.offset = offset;
-            settings.save();
+            callbacks.save();
             return true;
         end
     end
     table.insert(state.settings.clocks, T{ name = name, offset = offset });
-    settings.save();
+    callbacks.save();
     return false;
 end
 
@@ -137,7 +138,7 @@ function callbacks.remove_clock(name)
     for idx, entry in ipairs(state.settings.clocks) do
         if (type(entry) == 'table' and type(entry.name) == 'string' and entry.name:lower() == lower) then
             table.remove(state.settings.clocks, idx);
-            settings.save();
+            callbacks.save();
             return true;
         end
     end
@@ -150,7 +151,7 @@ settings.register('settings', 'settings_update', function (s)
         EnsureSettingsStructure(state.settings);
     end
     display.RequestPositionApply();
-    settings.save();
+    callbacks.save();
 end);
 
 ashita.events.register('load', 'vanaclock_load_cb', function ()
