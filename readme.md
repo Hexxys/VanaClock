@@ -1,6 +1,6 @@
 # VanaClock
 
-A configurable frameless ImGui Vana'diel and Earth clock HUD addon for Ashita v4 (HorizonXI & Retail).
+A configurable frameless ImGui Vana'diel and Earth clock HUD addon for Ashita v4 (tested on HorizonXI and Retail, presumably works anywhere that Ashita v4 works).
 
 ## Features
 * **Always-on Vana'diel HUD** — Displays Vana'diel time, elemental day, moon phase name + percentage, optional Vana'diel date, and Earth clocks without requiring manual timezone setup first.
@@ -8,7 +8,6 @@ A configurable frameless ImGui Vana'diel and Earth clock HUD addon for Ashita v4
 * **Earth Countdowns** — Optional live countdowns to the next elemental day, next Full Moon (or remaining duration while active), and next New Moon.
 * **Effortless Drag-and-Drop** — Normal left-click drag anywhere on the widget when unlocked, automatically saved per character to `config/addons/vanaclock/<Char>_<Id>/settings.lua`. Right-click the widget for quick Lock/Unlock, Layout flip, Reset, and Settings.
 * **Tabbed Configuration UI (`/vc`)** — Configure Display items, Vertical/Horizontal layout, Font Scale, Opacity, Padding, Colors, Custom Timezone Clocks, Lock/Click-through, and Hide-UI rules (Zoning, Cutscenes, Map, Chat).
-* **Update-safe** — Uses its own addon name (`vanaclock`) so launcher updates to stock `clock` never overwrite your setup.
 
 ## Installation
 1. Download the latest release zip from the **Releases** page and extract it directly into your Ashita directory (the folder containing `Ashita-cli.exe`), or copy the files into `<Ashita>/addons/vanaclock`.
