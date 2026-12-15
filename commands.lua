@@ -115,9 +115,9 @@ function commands.Handle(e, cfg, display, configgui, callbacks)
         end
         local updated = callbacks.add_clock(name, offset);
         if (updated) then
-            PrintMsg(string.format('Updated clock "%s" (UTC%+.1f).', name, offset));
+            PrintMsg(string.format('Updated clock "%s" (UTC%+.2f).', name, offset));
         else
-            PrintMsg(string.format('Added clock "%s" (UTC%+.1f).', name, offset));
+            PrintMsg(string.format('Added clock "%s" (UTC%+.2f).', name, offset));
         end
         return;
     elseif (sub == 'del' or sub == 'delete' or sub == 'rem' or sub == 'remove') and (#args >= 3) then

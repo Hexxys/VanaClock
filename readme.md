@@ -20,6 +20,6 @@ A configurable frameless ImGui Vana'diel and Earth clock HUD addon for Ashita v4
 * `/vc hide` / `/vc show` — Hide or show the clock widget.
 * `/vc pos <x> <y>` — Set exact screen coordinates.
 * `/vc reset [all]` — Reset position (or reset all settings with `all`).
-* `/vc add <name> <utc_offset>` — Add or update a custom timezone clock (e.g. `/vc add JST 9`).
+* `/vc add <name> <utc_offset>` — Add or update a custom timezone clock using a fixed offset in hours (e.g. `/vc add JST 9` or `/vc add Nepal 5.75`). Only the local clock follows system daylight saving changes.
 * `/vc del <name>` / `/vc clear` — Remove custom timezone clocks.
 * `/vc save` / `/vc reload` — Save or reload settings from disk.

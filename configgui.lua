@@ -254,7 +254,7 @@ function configgui.Render(cfg, callbacks)
                 Help('Short label such as JST, UTC, EST, PST.');
 
                 imgui.SetNextItemWidth(140);
-                imgui.InputFloat('UTC Offset (hrs)##vc_new_off', configgui.new_offset, 0.5, 1.0, '%.1f');
+                imgui.InputFloat('UTC Offset (hrs)##vc_new_off', configgui.new_offset, 0.25, 1.0, '%.2f');
                 Help('Hours relative to UTC (e.g. JST = +9, EST = -5, PST = -8).');
 
                 if (imgui.Button('Add / Update Clock##vc_add_clock')) then
@@ -273,7 +273,7 @@ function configgui.Render(cfg, callbacks)
                     local toRemove = nil;
                     for idx, entry in ipairs(cfg.clocks) do
                         local preview = vanatime.FormatEarthClock(cfg.earth_format, tonumber(entry.offset) or 0);
-                        imgui.Text(string.format('%s (UTC%+.1f): %s', entry.name, tonumber(entry.offset) or 0, preview));
+                        imgui.Text(string.format('%s (UTC%+.2f): %s', entry.name, tonumber(entry.offset) or 0, preview));
                         imgui.SameLine(0, 12);
                         if (imgui.Button(string.format('Remove##vc_rem_%d', idx))) then
                             toRemove = idx;
