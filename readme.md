@@ -11,7 +11,7 @@ A configurable frameless ImGui Vana'diel and Earth clock HUD addon for Ashita v4
 * **Update-safe** — Uses its own addon name (`vanaclock`) so launcher updates to stock `clock` never overwrite your setup.
 
 ## Installation
-1. Copy the `vanaclock` folder into `<Ashita>/addons/vanaclock`.
+1. Download the latest release zip from the **Releases** page and extract it directly into your Ashita directory (the folder containing `Ashita-cli.exe`), or copy the files into `<Ashita>/addons/vanaclock`.
 2. Load it in-game with `/addon load vanaclock` (or add `/addon load vanaclock` to the custom section of `scripts/default.txt`).
 3. Type `/vc` (or right-click the widget) to open the settings window.
 
