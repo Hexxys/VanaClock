@@ -5,13 +5,14 @@
 
 addon.name      = 'vanaclock';
 addon.author    = 'Hexxys';
-addon.version   = '1.0';
+addon.version   = '1.1.0';
 addon.desc      = 'Configurable frameless ImGui Vana\'diel time, elemental day, moon phase, countdown, and Earth clock HUD.';
 addon.link      = 'https://github.com/Hexxys/VanaClock';
 
 require('common');
 
 local settings  = require('settings');
+local arrangement = require('arrangement');
 local vanatime  = require('vanatime');
 local display   = require('display');
 local configgui = require('configgui');
@@ -22,6 +23,7 @@ local default_settings = T{
     locked                    = false,
     click_through_when_locked = false,
     layout                    = 'vertical',
+    arrangement               = T{},
     separator                 = ' | ',
     compact_labels            = false,
 
@@ -56,6 +58,7 @@ local default_settings = T{
         text       = T{ 1.00, 1.00, 1.00, 1.00 },
         label      = T{ 0.78, 0.82, 0.88, 1.00 },
         background = T{ 0.06, 0.07, 0.09, 1.00 },
+        rule       = T{ 0.58, 0.68, 0.78, 0.75 },
         border     = T{ 0.35, 0.40, 0.50, 0.80 },
     },
 
@@ -86,12 +89,17 @@ local function EnsureSettingsStructure(s)
     if (type(s.clocks) ~= 'table') then
         s.clocks = T{};
     end
+    if (type(s.colors.rule) ~= 'table') then
+        s.colors.rule = default_settings.colors.rule:copy(true);
+    end
+    s.arrangement = arrangement.Order(s);
 end
 EnsureSettingsStructure(state.settings);
 
 local callbacks = {};
 
 function callbacks.save()
+    state.settings.arrangement = arrangement.Order(state.settings);
     display.Invalidate();
     settings.save();
 end
@@ -150,6 +158,7 @@ settings.register('settings', 'settings_update', function (s)
         state.settings = s;
         EnsureSettingsStructure(state.settings);
     end
+    configgui.ResetDrafts();
     display.RequestPositionApply();
     callbacks.save();
 end);
