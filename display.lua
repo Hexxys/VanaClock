@@ -6,6 +6,7 @@
 local bit      = require('bit');
 local imgui    = require('imgui');
 local vanatime = require('vanatime');
+local arrangement = require('arrangement');
 
 local display = {
     is_open           = { true },
@@ -163,18 +164,20 @@ local function UnapplyFontScale(pushed)
 end
 
 -- Builds the ordered list of display segments from current snapshot + settings.
--- Each segment is { label = string|nil, value = string, value_color = {r,g,b,a}|nil }.
+-- Stable IDs and full names let Arrange reuse the cached visible segments.
 function display.BuildSegments(cfg, snap, now)
-    local segments = {};
+    local byId = {};
     local compact = (cfg.compact_labels == true);
 
-    local function add(labelFull, labelCompact, value, valueColor)
+    local function add(id, labelFull, labelCompact, value, valueColor, name)
         local lbl = compact and labelCompact or labelFull;
-        table.insert(segments, {
+        byId[id] = {
+            id = id,
+            name = name or labelFull:gsub(':$', ''),
             label = lbl,
             value = value,
             value_color = valueColor,
-        });
+        };
     end
 
     if (cfg.show_vana_time) then
@@ -182,17 +185,18 @@ function display.BuildSegments(cfg, snap, now)
         if (cfg.show_vana_date and cfg.combine_date_time) then
             timeStr = string.format('%s %s', snap.date_str, timeStr);
         end
-        add('Vana\'diel:', 'VT', timeStr, nil);
+        add('time', 'Vana\'diel:', 'VT', timeStr, nil,
+            cfg.show_vana_date and cfg.combine_date_time and 'Date and Time' or 'Vana\'diel Time');
     end
 
     if (cfg.show_vana_date and not (cfg.show_vana_time and cfg.combine_date_time)) then
-        add('Date:', 'Date', snap.date_str, nil);
+        add('date', 'Date:', 'Date', snap.date_str, nil);
     end
 
     if (cfg.show_vana_day) then
         local dayText = compact and snap.weekday_short or snap.weekday;
         local dayColor = cfg.color_elemental_day and snap.weekday_color or nil;
-        add('Day:', 'Day', dayText, dayColor);
+        add('day', 'Day:', 'Day', dayText, dayColor);
     end
 
     if (cfg.show_moon_phase or cfg.show_moon_percent) then
@@ -212,7 +216,7 @@ function display.BuildSegments(cfg, snap, now)
                 moonColor = { 0.68, 0.72, 0.90, 1.00 };
             end
         end
-        add('Moon:', 'Moon', moonText, moonColor);
+        add('moon', 'Moon:', 'Moon', moonText, moonColor);
     end
 
     if (cfg.show_next_day) then
@@ -224,7 +228,7 @@ function display.BuildSegments(cfg, snap, now)
             nextText = string.format('%s %s', nextInfo and nextInfo.Short or '', vanatime.FormatDuration(snap.sec_to_next_day));
         end
         local nextColor = cfg.color_elemental_day and snap.next_weekday_color or nil;
-        add('Next Day:', 'Next', nextText, nextColor);
+        add('next_day', 'Next Day:', 'Next', nextText, nextColor);
     end
 
     if (cfg.show_next_full_moon) then
@@ -236,7 +240,7 @@ function display.BuildSegments(cfg, snap, now)
         else
             fmText = vanatime.FormatDuration(snap.sec_to_full_moon);
         end
-        add('Full Moon:', 'FM', fmText, fmColor);
+        add('full', 'Full Moon:', 'FM', fmText, fmColor);
     end
 
     if (cfg.show_next_new_moon) then
@@ -248,23 +252,31 @@ function display.BuildSegments(cfg, snap, now)
         else
             nmText = vanatime.FormatDuration(snap.sec_to_new_moon);
         end
-        add('New Moon:', 'NM', nmText, nmColor);
+        add('new', 'New Moon:', 'NM', nmText, nmColor);
     end
 
     if (cfg.show_local_time) then
         local localStr = vanatime.FormatEarthClock(cfg.earth_format, nil, now);
-        add('Local:', 'Loc', localStr, nil);
+        add('local', 'Local:', 'Loc', localStr, nil, 'Local Earth Time');
     end
 
     if (cfg.show_custom_clocks and type(cfg.clocks) == 'table') then
         for _, entry in ipairs(cfg.clocks) do
-            if (type(entry) == 'table' and entry.name ~= nil and entry.offset ~= nil) then
+            if (type(entry) == 'table' and type(entry.name) == 'string' and entry.offset ~= nil) then
                 local cStr = vanatime.FormatEarthClock(cfg.earth_format, tonumber(entry.offset) or 0, now);
-                add(entry.name .. ':', entry.name, cStr, nil);
+                add(arrangement.ClockId(entry.name), entry.name .. ':', entry.name, cStr, nil);
             end
         end
     end
 
+    local segments = {};
+    for _, row in ipairs(arrangement.Order(cfg)) do
+        local segment = byId[row.id];
+        if (segment) then
+            segment.rule = row.rule;
+            segments[#segments + 1] = segment;
+        end
+    end
     return segments;
 end
 
@@ -279,14 +291,14 @@ function display.FlushPosition(saveFn)
     end
 end
 
-local cachedSecond, cachedSegments;
+local cachedSecond, cachedSegments, cachedConfig;
 
 function display.Invalidate()
     cachedSecond = nil;
 end
 
 function display.GetSegments(cfg, now)
-    if (cachedSecond == now) then
+    if (cachedSecond == now and cachedConfig == cfg) then
         return cachedSegments;
     end
     local segments = display.BuildSegments(cfg, vanatime.GetSnapshot(now), now);
@@ -299,7 +311,7 @@ function display.GetSegments(cfg, now)
         });
     end
 
-    cachedSecond, cachedSegments = now, segments;
+    cachedSecond, cachedSegments, cachedConfig = now, segments, cfg;
     return segments;
 end
 
@@ -353,7 +365,21 @@ function display.Render(cfg, saveFn, openConfigFn, resetPosFn)
         local sep = cfg.separator or ' | ';
 
         for idx, seg in ipairs(segments) do
-            if (horizontal and idx > 1) then
+            if (idx > 1 and segments[idx - 1].rule) then
+                if (horizontal) then
+                    local height = imgui.GetTextLineHeight();
+                    local gap = math.max(5, math.floor(height * 0.45));
+                    imgui.SameLine(0, gap);
+                    local x, y = imgui.GetCursorScreenPos();
+                    imgui.Dummy({ 1, height });
+                    imgui.GetWindowDrawList():AddLine({ x, y }, { x, y + height }, imgui.GetColorU32(cfg.colors.rule), 1);
+                    imgui.SameLine(0, gap);
+                else
+                    imgui.PushStyleColor(ImGuiCol_Separator, cfg.colors.rule);
+                    imgui.Separator();
+                    imgui.PopStyleColor();
+                end
+            elseif (horizontal and idx > 1) then
                 imgui.SameLine(0, 0);
                 imgui.TextColored(labelCol, sep);
                 imgui.SameLine(0, 0);

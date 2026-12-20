@@ -5,6 +5,8 @@
 
 local imgui    = require('imgui');
 local vanatime = require('vanatime');
+local arrangement = require('arrangement');
+local display = require('display');
 
 local headerColor = { 1.0, 0.75, 0.55, 1.0 };
 local mutedColor  = { 0.70, 0.70, 0.70, 1.0 };
@@ -35,20 +37,123 @@ local function CheckBox(cfg, saveFn, label, key, helpText)
     end
 end
 
-function configgui.Toggle()
-    configgui.is_open[1] = not configgui.is_open[1];
+function configgui.ResetDrafts()
+    configgui.drag = nil;
     configgui.format_buf = nil;
     configgui.sep_buf = nil;
+end
+
+function configgui.Toggle()
+    configgui.is_open[1] = not configgui.is_open[1];
+    configgui.ResetDrafts();
 end
 
 function configgui.Open()
     configgui.is_open[1] = true;
-    configgui.format_buf = nil;
-    configgui.sep_buf = nil;
+    configgui.ResetDrafts();
 end
 
 function configgui.Close()
     configgui.is_open[1] = false;
+end
+
+local function Arrange(cfg, save)
+    local rows = display.GetSegments(cfg, os.time());
+    local count = rows[1].id and #rows or 0;
+    local vertical = cfg.layout == 'vertical';
+    imgui.TextColored(headerColor, vertical and 'Top to bottom' or 'Left to right');
+    imgui.TextColored(mutedColor, 'Drag :: or use Up and Down to move visible items.');
+    imgui.TextColored(mutedColor, vertical and 'Rule after draws a horizontal line below an item.'
+        or 'Rule after replaces the text separator with a vertical line.');
+    imgui.Separator();
+
+    local from, to, toggle;
+    if (count == 0) then
+        configgui.drag = nil;
+        imgui.TextUnformatted('Enable items on the Display tab to arrange them.');
+    else
+        local height = imgui.GetFrameHeight();
+        local width = math.min(510, math.max(410, imgui.GetFontSize() * 29));
+        local region = math.min(10, count) * (height + 5) + 4;
+        imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, { 6, 5 });
+        if (imgui.BeginChild('##vc_arrange_rows', { width, region }, 0)) then
+            local mx, my = imgui.GetMousePos();
+            local x, y = imgui.GetCursorScreenPos();
+            local top = y + imgui.GetScrollY();
+            local right = x + imgui.GetContentRegionAvail();
+            local inside = imgui.IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+            local target, fromAbove;
+            local upWidth = imgui.CalcTextSize('Up') + 16;
+            local downWidth = imgui.CalcTextSize('Down') + 16;
+            local controls = upWidth + downWidth + imgui.CalcTextSize('Rule after') + height + 24;
+            for i, row in ipairs(rows) do
+                imgui.PushID(row.id);
+                local _, ry = imgui.GetCursorScreenPos();
+                imgui.Button('::', { height, height });
+                if (imgui.IsItemActive() and imgui.IsMouseDragging(0)) then configgui.drag = row.id; end
+                if (row.id == configgui.drag) then fromAbove = true; end
+                imgui.SameLine();
+                imgui.AlignTextToFramePadding();
+                local left = imgui.GetCursorScreenPos();
+                imgui.PushClipRect({ left, ry }, { right - controls - 4, ry + height }, true);
+                imgui.TextUnformatted(row.name);
+                imgui.PopClipRect();
+                if (imgui.IsItemHovered() and imgui.CalcTextSize(row.name) > right - controls - left - 4) then
+                    if (imgui.BeginTooltip()) then
+                        imgui.TextUnformatted(row.name);
+                        imgui.EndTooltip();
+                    end
+                end
+                imgui.SameLine(right - controls - x, 0);
+                if (i > 1) then
+                    if (imgui.Button('Up', { upWidth, height })) then from, to = row.id, rows[i - 1].id; end
+                else
+                    imgui.Dummy({ upWidth, height });
+                end
+                imgui.SameLine();
+                if (i < count) then
+                    if (imgui.Button('Down', { downWidth, height })) then from, to = row.id, rows[i + 1].id; end
+                else
+                    imgui.Dummy({ downWidth, height });
+                end
+                if (i < count or row.rule) then
+                    imgui.SameLine();
+                    if (imgui.Checkbox('Rule after', { row.rule })) then toggle = row.id; end
+                end
+                if (configgui.drag and inside and mx >= x and mx < right and my >= ry and my < ry + height + 5
+                    and row.id ~= configgui.drag) then
+                    target = row.id;
+                    local line = fromAbove and (ry + height) or ry;
+                    imgui.GetWindowDrawList():AddLine({ x, line }, { right, line }, imgui.GetColorU32(headerColor), 2);
+                end
+                imgui.PopID();
+            end
+            if (configgui.drag and imgui.IsMouseDown(0)) then
+                if (my < top + 6) then imgui.SetScrollY(math.max(0, imgui.GetScrollY() - 4)); end
+                if (my > top + region - 6) then imgui.SetScrollY(math.min(imgui.GetScrollMaxY(), imgui.GetScrollY() + 4)); end
+            elseif (configgui.drag) then
+                from, to = configgui.drag, target;
+                configgui.drag = nil;
+            end
+        end
+        imgui.EndChild();
+        imgui.PopStyleVar();
+    end
+    -- Commit once after drawing so drag previews never mutate the list.
+    if (toggle) then
+        for _, row in ipairs(cfg.arrangement) do
+            if (row.id == toggle) then row.rule = not row.rule; break; end
+        end
+        save();
+    elseif (from and to and arrangement.Move(cfg, rows, from, to)) then
+        save();
+    end
+    imgui.Separator();
+    if (imgui.Button('Reset Order and Rules')) then
+        cfg.arrangement = {};
+        save();
+    end
+    Help('Restore the original order and remove all rules. Hidden items keep their places until reset.');
 end
 
 function configgui.Render(cfg, callbacks)
@@ -63,6 +168,7 @@ function configgui.Render(cfg, callbacks)
         configgui.sep_buf = { cfg.separator or ' | ' };
     end
 
+    local arranging = false;
     local title = string.format('VanaClock v%s Configuration###vanaclock_config', addon and addon.version or '1.0');
     imgui.SetNextWindowSizeConstraints({ 360, -1 }, { 560, 680 });
     if (imgui.Begin(title, configgui.is_open, ImGuiWindowFlags_AlwaysAutoResize)) then
@@ -128,6 +234,15 @@ function configgui.Render(cfg, callbacks)
             end
 
             --------------------------------------------------------------------
+            -- Item order and rules
+            --------------------------------------------------------------------
+            if (imgui.BeginTabItem('Arrange##vc_tab_arrange')) then
+                arranging = true;
+                Arrange(cfg, callbacks.save);
+                imgui.EndTabItem();
+            end
+
+            --------------------------------------------------------------------
             -- Tab 2: Appearance
             --------------------------------------------------------------------
             if (imgui.BeginTabItem('Appearance##vc_tab_appearance')) then
@@ -185,6 +300,10 @@ function configgui.Render(cfg, callbacks)
                 end
                 imgui.SameLine(0, 20);
                 if (imgui.ColorEdit4('Border##vc_col_border', cfg.colors.border, colFlags)) then
+                    callbacks.save();
+                end
+
+                if (imgui.ColorEdit4('Rules##vc_col_rules', cfg.colors.rule, colFlags)) then
                     callbacks.save();
                 end
 
@@ -329,6 +448,7 @@ function configgui.Render(cfg, callbacks)
         end
     end
     imgui.End();
+    if (not arranging or not imgui.IsMouseDown(0)) then configgui.drag = nil; end
 end
 
 return configgui;
